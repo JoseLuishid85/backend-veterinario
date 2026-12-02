@@ -213,33 +213,59 @@ const createConsultation = async (req, res) => {
     }
 };
 
+// Interpreta la fecha de la consulta (texto libre) y la devuelve como "YYYY-MM-DD".
+// Acepta "dd/mm/aaaa", "d-m-aa", "dd.mm.aaaa" y "aaaa-mm-dd". Si el texto no es una fecha
+// (ej. "hace 3 dias") se usa la fecha en que se registro la consulta.
+function consultationDay(dateText, createdAt) {
+    const text = String(dateText ?? '').trim();
+    let y, m, d;
+    let match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(text);
+    if (match) {
+        [, y, m, d] = match.map(Number);
+    } else if ((match = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(text))) {
+        [, d, m, y] = match.map(Number);
+        if (y < 100) y += 2000;
+    }
+    if (y) {
+        const date = new Date(y, m - 1, d);
+        if (date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d) {
+            return toDateOnly(date);
+        }
+    }
+    return createdAt ? toDateOnly(new Date(createdAt)) : null;
+}
+
 // GET /consultation
-//   ?today=true  -> solo las consultas registradas hoy (por createdAt, ya que "date" es texto libre)
-//   ?yesterday=true -> solo las consultas registradas ayer (para el seguimiento)
+//   Todos los filtros por dia usan la FECHA DE LA CONSULTA (campo "date"), no la fecha de registro.
+//   ?today=true  -> solo las consultas de hoy
+//   ?yesterday=true -> solo las consultas de ayer (para el seguimiento)
 //   ?week=true   -> consultas de esta semana, del lunes hasta ayer (seguimiento del sabado)
-//   ?followUp=true -> consultas reagendadas con control desde hoy en adelante (orden: el mas proximo primero)
+//   ?followUp=true -> solo consultas reagendadas con control desde hoy en adelante (orden: el mas proximo primero)
+//   sin filtro   -> las mas recientes por fecha de consulta
 //   ?limit=N     -> cantidad maxima (por defecto 20, hasta 1000)
+// Cada consulta devuelta incluye "consultationDay" ("YYYY-MM-DD") con la fecha interpretada.
 const getConsultations = async (req, res) => {
-    const where = { state: true };
     const isFollowUp = req.query.followUp === 'true';
 
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
+    const today = toDateOnly(todayStart);
 
-    if (isFollowUp) {
-        where.followUpDate = { [Op.gte]: toDateOnly(todayStart) };
-    } else if (req.query.today === 'true' || req.query.yesterday === 'true') {
-        const start = new Date(todayStart);
-        if (req.query.yesterday === 'true') start.setDate(start.getDate() - 1);
-        const end = new Date(start);
-        end.setDate(end.getDate() + 1);
-        where.createdAt = { [Op.gte]: start, [Op.lt]: end };
+    // Rango [from, to) de dias (como "YYYY-MM-DD") segun el filtro pedido
+    let range = null;
+    if (req.query.today === 'true') {
+        const tomorrow = new Date(todayStart);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        range = { from: today, to: toDateOnly(tomorrow) };
+    } else if (req.query.yesterday === 'true') {
+        const yesterday = new Date(todayStart);
+        yesterday.setDate(yesterday.getDate() - 1);
+        range = { from: toDateOnly(yesterday), to: today };
     } else if (req.query.week === 'true') {
         // Desde el lunes de esta semana hasta ayer (el domingo cuenta como fin de la semana que termina)
-        const start = new Date(todayStart);
-        const daysSinceMonday = (start.getDay() + 6) % 7;
-        start.setDate(start.getDate() - daysSinceMonday);
-        where.createdAt = { [Op.gte]: start, [Op.lt]: todayStart };
+        const monday = new Date(todayStart);
+        monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+        range = { from: toDateOnly(monday), to: today };
     }
 
     const requestedLimit = Number.parseInt(req.query.limit, 10);
@@ -248,12 +274,40 @@ const getConsultations = async (req, res) => {
         : DEFAULT_LIST_LIMIT;
 
     try {
-        const consultations = await Consultation.findAll({
-            where,
-            limit,
-            order: isFollowUp
-                ? [['followUpDate', 'ASC'], ['id', 'ASC']]
-                : [['createdAt', 'DESC'], ['id', 'DESC']],
+        let ids;
+        const dayById = new Map();
+
+        if (isFollowUp) {
+            // Solo las que tienen activado "Reagendar consulta" (followUpDate no nulo) y el control aun no paso
+            const rows = await Consultation.findAll({
+                where: { state: true, followUpDate: { [Op.ne]: null, [Op.gte]: today } },
+                attributes: ['id', 'date', 'createdAt'],
+                order: [['followUpDate', 'ASC'], ['id', 'ASC']],
+                limit
+            });
+            rows.forEach((r) => dayById.set(r.id, consultationDay(r.date, r.createdAt)));
+            ids = rows.map((r) => r.id);
+        } else {
+            // La fecha de consulta es texto libre: se interpreta aqui para filtrar y ordenar
+            const rows = await Consultation.findAll({
+                where: { state: true },
+                attributes: ['id', 'date', 'createdAt'],
+                raw: true
+            });
+            const dated = rows
+                .map((r) => ({ id: r.id, day: consultationDay(r.date, r.createdAt), createdAt: new Date(r.createdAt) }))
+                .filter((r) => !range || (r.day && r.day >= range.from && r.day < range.to))
+                // Mas nueva primero; en el mismo dia, la ultima registrada primero
+                .sort((a, b) => (b.day || '').localeCompare(a.day || '') || (b.createdAt - a.createdAt) || (b.id - a.id))
+                .slice(0, limit);
+            dated.forEach((r) => dayById.set(r.id, r.day));
+            ids = dated.map((r) => r.id);
+        }
+
+        if (ids.length === 0) return res.json([]);
+
+        const found = await Consultation.findAll({
+            where: { id: ids },
             include: [
                 {
                     model: MedicalRecord,
@@ -272,6 +326,13 @@ const getConsultations = async (req, res) => {
                 }
             ]
         });
+
+        // Se respeta el orden calculado arriba y se agrega la fecha interpretada
+        const byId = new Map(found.map((c) => [c.id, c]));
+        const consultations = ids
+            .map((id) => byId.get(id))
+            .filter(Boolean)
+            .map((c) => ({ ...c.toJSON(), consultationDay: dayById.get(c.id) }));
         res.json(consultations);
     } catch (error) {
         console.error(error);
@@ -361,11 +422,32 @@ const updateConsultation = async (req, res) => {
     }
 };
 
+// DELETE /consultation/:id
+// Eliminacion DEFINITIVA: borra la consulta y todo su detalle (organos, pruebas complementarias,
+// tratamiento y archivos adjuntos, tambien del disco). No se puede recuperar.
 const deleteConsultation = async (req, res) => {
     const { id } = req.params;
     try {
-        await Consultation.update({ state: false }, { where: { id } });
-        res.json({ ok: true, msg: `Consulta con id ${id} eliminada con éxito` });
+        const consultation = await Consultation.findByPk(id, { attributes: ['id'] });
+        if (!consultation) {
+            return res.status(404).json({ ok: false, msg: `No existe una consulta con el id ${id}` });
+        }
+
+        const filePaths = await sequelize.transaction(async (transaction) => {
+            const where = { consultationId: consultation.id };
+            const files = await ConsultationTestFile.findAll({ where, attributes: ['filePath'], transaction });
+            await ConsultationTestFile.destroy({ where, transaction });
+            await ConsultationOrgan.destroy({ where, transaction });
+            await ConsultationComplementaryTest.destroy({ where, transaction });
+            await ConsultationTreatment.destroy({ where, transaction });
+            await consultation.destroy({ transaction });
+            return files.map((f) => f.filePath);
+        });
+
+        // Los archivos se borran del disco solo despues de confirmar la transaccion
+        await removeUploadedFiles(filePaths);
+
+        res.json({ ok: true, msg: 'Consulta eliminada con éxito' });
     } catch (error) {
         console.error(error);
         res.status(500).json({ ok: false, msg: 'Error al eliminar la consulta' });
