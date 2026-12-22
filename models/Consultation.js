@@ -59,6 +59,10 @@ Consultation.init({
         type: DataTypes.TEXT, // Diagnostico final presuntivo o confirmativo
         allowNull: true
     },
+     process: {
+        type: DataTypes.TEXT,
+        allowNull: true
+    },
     // Consulta reagendada (control de seguimiento). Fecha real (no texto libre) para poder
     // listar en el dashboard los proximos controles y recordarle al propietario.
     followUpDate: {

@@ -191,6 +191,7 @@ const createConsultation = async (req, res) => {
                 demeanorOther: data.demeanorOther,
                 findings: data.findings,
                 diagnosis: data.diagnosis,
+                process: data.process, 
                 ...pickFollowUp(data)
             }, { transaction });
 
@@ -398,6 +399,7 @@ const updateConsultation = async (req, res) => {
                 demeanorOther: data.demeanorOther,
                 findings: data.findings,
                 diagnosis: data.diagnosis,
+                process: data.process,
                 ...pickFollowUp(data)
             }, { transaction });
 
