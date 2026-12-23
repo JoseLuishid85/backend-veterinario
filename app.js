@@ -35,6 +35,7 @@ app.use('/vete2/api/consultation', require('./routes/consultationRouter.js'));
 app.use('/vete2/api/location', require('./routes/locationRouter.js'));
 app.use('/vete2/api/catalog', require('./routes/catalogRouter.js'));
 app.use('/vete2/api/report', require('./routes/reportRouter.js'));
+app.use('/vete2/api/ai', require('./routes/aiRouter.js'));
 
 //Haciendo pRUEBA fgfgfgfg
 
