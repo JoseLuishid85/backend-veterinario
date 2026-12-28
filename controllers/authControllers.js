@@ -5,18 +5,15 @@ const generarJWT = require('../helpers/generar-jwt'); // Asegúrate de que la ru
 const loginUser = async (req, res) => {
     const { email, password } = req.body;
 
-
-    res.json({
-            msg: 'Inicio de sesión exitoso',
-            email: email,
-            password: password
-        });
-
-    /*
     try {
         // 1. Buscar el usuario por email
         const user = await User.findOne({ where: { email } });
 
+        res.json({
+            msg: 'Inicio de sesión exitoso',
+            user: user
+        });
+        /*
         if (!user) {
             return res.status(401).json({
                 msg: 'Credenciales inválidas', // Mensaje genérico por seguridad
@@ -53,14 +50,15 @@ const loginUser = async (req, res) => {
             user: userResponse,
             expiresIn,
             token: token,
-        });
+        });*/
 
     } catch (error) {
         console.error(error);
         res.status(500).json({
             msg: 'Error al procesar la solicitud',
+            error: error
         });
-    }*/
+    }
 };
 
 module.exports = {
