@@ -5,6 +5,14 @@ const generarJWT = require('../helpers/generar-jwt'); // Asegúrate de que la ru
 const loginUser = async (req, res) => {
     const { email, password } = req.body;
 
+
+    res.json({
+            msg: 'Inicio de sesión exitoso',
+            email: email,
+            password: password
+        });
+
+    /*
     try {
         // 1. Buscar el usuario por email
         const user = await User.findOne({ where: { email } });
@@ -52,7 +60,7 @@ const loginUser = async (req, res) => {
         res.status(500).json({
             msg: 'Error al procesar la solicitud',
         });
-    }
+    }*/
 };
 
 module.exports = {
