@@ -11,11 +11,10 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cors());
-/*
 app.use('/uploads', express.static('uploads'));
 // Mismo contenido bajo el prefijo de la API, para que el frontend arme las URLs desde VITE_API_URL
 app.use('/vete2/uploads', express.static('uploads'));
-*/
+
 // Database Sync
 sequelize.sync({ alter: false })
     .then(() => console.log('Database connected and synchronized.'))
@@ -23,7 +22,6 @@ sequelize.sync({ alter: false })
 
 // Routes
 app.use('/vete2/api/login', require('./routes/authRouter.js'));
-/*
 app.use('/vete2/api/user', require('./routes/userRouter.js'));
 app.use('/vete2/api/owner', require('./routes/ownerRouter.js'));
 app.use('/vete2/api/pet', require('./routes/petRouter.js'));
@@ -37,7 +35,7 @@ app.use('/vete2/api/consultation', require('./routes/consultationRouter.js'));
 app.use('/vete2/api/location', require('./routes/locationRouter.js'));
 app.use('/vete2/api/catalog', require('./routes/catalogRouter.js'));
 app.use('/vete2/api/report', require('./routes/reportRouter.js'));
-app.use('/vete2/api/ai', require('./routes/aiRouter.js'));*/
+app.use('/vete2/api/ai', require('./routes/aiRouter.js'));
 
 //Haciendo pRUEBA fgfgfgfg
 
