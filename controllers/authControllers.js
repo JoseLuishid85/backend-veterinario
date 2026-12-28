@@ -10,7 +10,7 @@ const loginUser = async (req, res) => {
         const user = await User.findOne({ where: { email } });
 
         res.json({
-            msg: 'Inicio de sesión exitoso',
+            msg: 'Inicio de sesión exitoso 666',
             user: user
         });
         /*
