@@ -59,9 +59,17 @@ Consultation.init({
         type: DataTypes.TEXT, // Diagnostico final presuntivo o confirmativo
         allowNull: true
     },
-     process: {
+    process: {
         type: DataTypes.TEXT,
         allowNull: true
+    },
+    jornadaId: {
+        type: DataTypes.INTEGER,
+        allowNull: true, // Null para consultas normales, con valor para jornadas
+    },
+    signaturePath: {
+        type: DataTypes.STRING(255),
+        allowNull: true, // Ruta relativa de la imagen de la firma (ej: /uploads/signatures/firma.png)
     },
     // Consulta reagendada (control de seguimiento). Fecha real (no texto libre) para poder
     // listar en el dashboard los proximos controles y recordarle al propietario.

@@ -14,6 +14,7 @@ const ConsultationComplementaryTest = require('./ConsultationComplementaryTest')
 const Product = require('./Product');
 const ConsultationTreatment = require('./ConsultationTreatment');
 const ConsultationTestFile = require('./ConsultationTestFile');
+const Jornada = require('./Jornada');
 
 // --- Relaciones de Uno a Muchos (1:N) ---
 
@@ -81,6 +82,9 @@ ConsultationTreatment.belongsTo(Consultation, { foreignKey: 'consultationId', as
 Product.hasMany(ConsultationTreatment, { foreignKey: 'productId', as: 'treatments' });
 ConsultationTreatment.belongsTo(Product, { foreignKey: 'productId', as: 'product' });
 
+Jornada.hasMany(Consultation, { foreignKey: 'jornadaId', as: 'consultations' });
+Consultation.belongsTo(Jornada, { foreignKey: 'jornadaId', as: 'jornada' });
+
 module.exports = {
     Owner,
     Pet,
@@ -97,5 +101,6 @@ module.exports = {
     ConsultationComplementaryTest,
     Product,
     ConsultationTreatment,
-    ConsultationTestFile
+    ConsultationTestFile,
+    Jornada
 };

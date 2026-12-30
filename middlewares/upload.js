@@ -98,7 +98,22 @@ const testFilesUpload = handleUpload(
     TEST_FILE_MAX_MB
 );
 
+// ==========================================================
+// --- NUEVO: Firma digital (consentimiento informado) ---
+// ==========================================================
+const SIGNATURE_MAX_MB = 2; // 2 MB es más que suficiente para una firma
+const signatureUpload = handleUpload(
+    createUploader({
+        folder: 'signatures',
+        allowed: IMAGE_TYPES, // Solo imágenes (png es ideal por la transparencia del canvas)
+        maxSize: SIGNATURE_MAX_MB * 1024 * 1024,
+        typeError: 'La firma debe ser una imagen válida (jpg, png o webp)',
+    }).single('signature'), // El nombre del campo en el FormData del frontend DEBE ser 'signature'
+    SIGNATURE_MAX_MB
+);
+
 module.exports = upload;
 module.exports.petHistoryPhotoUpload = petHistoryPhotoUpload;
 module.exports.testFilesUpload = testFilesUpload;
+module.exports.signatureUpload = signatureUpload;
 module.exports.UPLOADS_ROOT = UPLOADS_ROOT;

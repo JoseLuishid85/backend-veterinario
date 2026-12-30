@@ -11,7 +11,8 @@ const {
     ConsultationComplementaryTest,
     Product,
     ConsultationTreatment,
-    ConsultationTestFile
+    ConsultationTestFile,
+    Jornada
 } = require('../models/associations');
 const { toPublicPath, removeUploadedFiles, discardUploadedFiles } = require('../helpers/files');
 
@@ -191,7 +192,8 @@ const createConsultation = async (req, res) => {
                 demeanorOther: data.demeanorOther,
                 findings: data.findings,
                 diagnosis: data.diagnosis,
-                process: data.process, 
+                process: data.process,
+                jornadaId: data.jornadaId || null,
                 ...pickFollowUp(data)
             }, { transaction });
 
@@ -281,7 +283,8 @@ const getConsultations = async (req, res) => {
         if (isFollowUp) {
             // Solo las que tienen activado "Reagendar consulta" (followUpDate no nulo) y el control aun no paso
             const rows = await Consultation.findAll({
-                where: { state: true, followUpDate: { [Op.ne]: null, [Op.gte]: today } },
+                where: { state: true, jornadaId: null, followUpDate: { [Op.ne]: null, [Op.gte]: today } },
+
                 attributes: ['id', 'date', 'createdAt'],
                 order: [['followUpDate', 'ASC'], ['id', 'ASC']],
                 limit
@@ -291,7 +294,7 @@ const getConsultations = async (req, res) => {
         } else {
             // La fecha de consulta es texto libre: se interpreta aqui para filtrar y ordenar
             const rows = await Consultation.findAll({
-                where: { state: true },
+                where: { state: true, jornadaId: null },
                 attributes: ['id', 'date', 'createdAt'],
                 raw: true
             });
@@ -347,6 +350,11 @@ const getConsultationById = async (req, res) => {
         const consultation = await Consultation.findByPk(id, {
             include: [
                 {
+                    model: Jornada, 
+                    as: 'jornada',
+                    attributes: ['id', 'name', 'date', 'type']
+                },
+                {
                     model: MedicalRecord,
                     as: 'medicalRecord',
                     include: [
@@ -388,6 +396,7 @@ const updateConsultation = async (req, res) => {
 
         const orphanFiles = await sequelize.transaction(async (transaction) => {
             await consultation.update({
+                jornadaId: data.jornadaId !== undefined ? data.jornadaId : consultation.jornadaId,
                 date: data.date,
                 symptomsDate: data.symptomsDate,
                 consultationReason: data.consultationReason,
