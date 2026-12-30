@@ -7,15 +7,20 @@ const {
     updateConsultation,
     deleteConsultation,
     uploadTestFiles,
-    deleteTestFile
+    deleteTestFile,
+    uploadSignature,   
+    deleteSignature 
 } = require('../controllers/consultationControllers.js');
-const { testFilesUpload } = require('../middlewares/upload.js');
+const { testFilesUpload, signatureUpload } = require('../middlewares/upload.js');
 
 const routes = express.Router();
 
 // Archivos de pruebas complementarias (PDF o imagen)
 routes.post('/:id/test-files', checkAuth, testFilesUpload, uploadTestFiles);
 routes.delete('/test-files/:fileId', checkAuth, deleteTestFile);
+
+routes.post('/:id/signature', checkAuth, signatureUpload, uploadSignature);
+routes.delete('/:id/signature', checkAuth, deleteSignature);
 
 routes.post('/', checkAuth, createConsultation);
 routes.get('/', checkAuth, getConsultations);

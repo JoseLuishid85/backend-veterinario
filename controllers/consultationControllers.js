@@ -525,6 +525,57 @@ const deleteTestFile = async (req, res) => {
     }
 };
 
+
+const uploadSignature = async (req, res) => {
+    const { id } = req.params;
+    const file = req.file;
+
+    const reject = async (status, msg) => {
+        if (file) await discardUploadedFiles('signatures', [file]);
+        return res.status(status).json({ ok: false, msg });
+    };
+
+    try {
+        if (!file) return reject(400, 'No se recibió ningún archivo de firma');
+
+        const consultation = await Consultation.findByPk(id, { attributes: ['id', 'signaturePath'] });
+        if (!consultation) return reject(404, `No existe una consulta con el id ${id}`);
+
+        // Si ya había una firma, se borra del disco antes de guardar la nueva
+        if (consultation.signaturePath) {
+            await removeUploadedFiles([consultation.signaturePath]);
+        }
+
+        const filePath = toPublicPath('signatures', file);
+        await consultation.update({ signaturePath: filePath });
+
+        res.status(201).json({ ok: true, msg: 'Firma guardada con éxito', signaturePath: filePath });
+    } catch (error) {
+        console.error(error);
+        if (file) await discardUploadedFiles('signatures', [file]);
+        res.status(500).json({ ok: false, msg: 'Error al guardar la firma' });
+    }
+};
+
+const deleteSignature = async (req, res) => {
+    const { id } = req.params;
+    try {
+        const consultation = await Consultation.findByPk(id, { attributes: ['id', 'signaturePath'] });
+        if (!consultation || !consultation.signaturePath) {
+            return res.status(404).json({ ok: false, msg: 'No hay firma para eliminar' });
+        }
+
+        const filePath = consultation.signaturePath;
+        await consultation.update({ signaturePath: null });
+        await removeUploadedFiles([filePath]);
+
+        res.json({ ok: true, msg: 'Firma eliminada' });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ ok: false, msg: 'Error al eliminar la firma' });
+    }
+};
+
 module.exports = {
     DETAIL_INCLUDES,
     uploadTestFiles,
@@ -533,5 +584,7 @@ module.exports = {
     getConsultations,
     getConsultationById,
     updateConsultation,
-    deleteConsultation
+    deleteConsultation,
+    uploadSignature,  
+    deleteSignature, 
 };
