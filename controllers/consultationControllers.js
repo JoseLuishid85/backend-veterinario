@@ -350,7 +350,7 @@ const getConsultationById = async (req, res) => {
         const consultation = await Consultation.findByPk(id, {
             include: [
                 {
-                    model: Jornada, 
+                    model: Jornada,
                     as: 'jornada',
                     attributes: ['id', 'name', 'date', 'type']
                 },
@@ -534,8 +534,8 @@ const createJornadaConsultation = async (req, res) => {
     if (!data.petId || !data.date || !data.consultationReason || !data.jornadaId) {
         // Si hay archivo, borrarlo
         if (file) await discardUploadedFiles('signatures', [file]);
-        return res.status(400).json({ 
-            msg: 'Campos obligatorios: petId, date, consultationReason, jornadaId' 
+        return res.status(400).json({
+            msg: 'Campos obligatorios: petId, date, consultationReason, jornadaId'
         });
     }
 
@@ -615,8 +615,87 @@ const createJornadaConsultation = async (req, res) => {
     }
 };
 
+
+// PUT /consultation/jornada/:id (multipart: campos de texto + signature opcional)
 const updateJornadaConsultation = async (req, res) => {
-    
+    const { id } = req.params;
+    const data = req.body;
+    const file = req.file;
+
+    try {
+        const consultation = await Consultation.findByPk(id);
+        if (!consultation) {
+            if (file) await discardUploadedFiles('signatures', [file]);
+            return res.status(404).json({ ok: false, msg: `No existe una consulta con el id ${id}` });
+        }
+
+        // Verificar que sea una consulta de jornada
+        if (!consultation.jornadaId) {
+            if (file) await discardUploadedFiles('signatures', [file]);
+            return res.status(400).json({ ok: false, msg: 'Esta consulta no es de jornada' });
+        }
+
+
+        await sequelize.transaction(async (transaction) => {
+            // 1. Actualizar campos de la consulta
+            const updateFields = {
+                date: data.date || consultation.date,
+                consultationReason: data.consultationReason || consultation.consultationReason, 
+            };
+
+            // 2. Si viene archivo nuevo, reemplazar la firma (borrar la anterior del disco)
+            if (file) {
+                if (consultation.signaturePath) {
+                    await removeUploadedFiles([consultation.signaturePath]);
+                }
+                updateFields.signaturePath = toPublicPath('signatures', file);
+            }
+
+            await consultation.update(updateFields, { transaction });
+
+            // 3. Actualizar detalle (organos y tratamiento)
+            await saveConsultationDetails(consultation.id, transaction);
+
+            // 4. Actualizar anamnésicos en la historia médica
+            await MedicalRecord.update(pickAnamnesis(data), {
+                where: { id: consultation.medicalRecordId },
+                transaction
+            });
+        });
+
+        // Devolver la consulta actualizada con todas las relaciones
+        const updated = await Consultation.findByPk(id, {
+            include: [
+                {
+                    model: MedicalRecord,
+                    as: 'medicalRecord',
+                    include: [
+                        {
+                            model: PetHistory,
+                            as: 'pet',
+                            include: [{ model: OwnerHistory, as: 'owner' }]
+                        }
+                    ]
+                },
+                {
+                    model: Jornada,
+                    as: 'jornada',
+                    attributes: ['id', 'name', 'date', 'type']
+                },
+                ...DETAIL_INCLUDES
+            ]
+        });
+
+        res.json({
+            ok: true,
+            msg: 'Consulta de jornada actualizada con éxito',
+            consultation: updated
+        });
+    } catch (error) {
+        console.error('Error al actualizar consulta de jornada:', error);
+        if (file) await discardUploadedFiles('signatures', [file]);
+        res.status(500).json({ ok: false, msg: 'Error al actualizar la consulta de jornada' });
+    }
 };
 
 
