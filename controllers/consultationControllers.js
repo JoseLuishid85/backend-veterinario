@@ -525,56 +525,100 @@ const deleteTestFile = async (req, res) => {
     }
 };
 
+// POST /consultation/jornada (multipart: campos de texto + signature)
+const createJornadaConsultation = async (req, res) => {
+    const data = req.body;  // Multer parsea los campos de texto
+    const file = req.file;  // Y el archivo de firma
 
-const uploadSignature = async (req, res) => {
-    const { id } = req.params;
-    const file = req.file;
-
-    const reject = async (status, msg) => {
+    // Validación de campos obligatorios
+    if (!data.petId || !data.date || !data.consultationReason || !data.jornadaId) {
+        // Si hay archivo, borrarlo
         if (file) await discardUploadedFiles('signatures', [file]);
-        return res.status(status).json({ ok: false, msg });
-    };
+        return res.status(400).json({ 
+            msg: 'Campos obligatorios: petId, date, consultationReason, jornadaId' 
+        });
+    }
 
     try {
-        if (!file) return reject(400, 'No se recibió ningún archivo de firma');
-
-        const consultation = await Consultation.findByPk(id, { attributes: ['id', 'signaturePath'] });
-        if (!consultation) return reject(404, `No existe una consulta con el id ${id}`);
-
-        // Si ya había una firma, se borra del disco antes de guardar la nueva
-        if (consultation.signaturePath) {
-            await removeUploadedFiles([consultation.signaturePath]);
+        const pet = await PetHistory.findByPk(data.petId);
+        if (!pet) {
+            if (file) await discardUploadedFiles('signatures', [file]);
+            return res.status(404).json({ msg: `No existe una mascota con el id ${data.petId}` });
         }
 
-        const filePath = toPublicPath('signatures', file);
-        await consultation.update({ signaturePath: filePath });
+        const jornada = await Jornada.findByPk(data.jornadaId);
+        if (!jornada) {
+            if (file) await discardUploadedFiles('signatures', [file]);
+            return res.status(404).json({ msg: `No existe una jornada con el id ${data.jornadaId}` });
+        }
 
-        res.status(201).json({ ok: true, msg: 'Firma guardada con éxito', signaturePath: filePath });
+        const { consultation, medicalRecord } = await sequelize.transaction(async (transaction) => {
+            // 1. Obtener (o crear) la historia médica
+            const [medicalRecord] = await MedicalRecord.findOrCreate({
+                where: { petId: data.petId },
+                defaults: { petId: data.petId },
+                transaction
+            });
+
+            // 2. Actualizar anamnésicos
+            await medicalRecord.update(pickAnamnesis(data), { transaction });
+
+            // 3. Procesar la firma si viene
+            let signaturePath = null;
+            if (file) {
+                signaturePath = toPublicPath('signatures', file);
+            }
+
+            // 4. Crear la consulta con la firma
+            const consultation = await Consultation.create({
+                medicalRecordId: medicalRecord.id,
+                date: data.date,
+                consultationReason: data.consultationReason,
+                jornadaId: data.jornadaId,
+                signaturePath,  // ✅ Aquí va la firma
+                ...pickFollowUp(data)
+            }, { transaction });
+
+            return { consultation, medicalRecord };
+        });
+
+        const newConsultation = await Consultation.findByPk(consultation.id, {
+            include: [
+                {
+                    model: MedicalRecord,
+                    as: 'medicalRecord',
+                    include: [
+                        {
+                            model: PetHistory,
+                            as: 'pet',
+                            include: [{ model: OwnerHistory, as: 'owner' }]
+                        }
+                    ]
+                },
+                {
+                    model: Jornada,
+                    as: 'jornada',
+                    attributes: ['id', 'name', 'date', 'type']
+                }
+            ]
+        });
+
+        res.status(201).json({
+            msg: 'Consulta de jornada registrada con éxito',
+            consultation: newConsultation,
+            medicalRecord
+        });
     } catch (error) {
-        console.error(error);
+        console.error('Error al crear consulta de jornada:', error);
         if (file) await discardUploadedFiles('signatures', [file]);
-        res.status(500).json({ ok: false, msg: 'Error al guardar la firma' });
+        res.status(500).json({ msg: 'Error al registrar la consulta de jornada' });
     }
 };
 
-const deleteSignature = async (req, res) => {
-    const { id } = req.params;
-    try {
-        const consultation = await Consultation.findByPk(id, { attributes: ['id', 'signaturePath'] });
-        if (!consultation || !consultation.signaturePath) {
-            return res.status(404).json({ ok: false, msg: 'No hay firma para eliminar' });
-        }
-
-        const filePath = consultation.signaturePath;
-        await consultation.update({ signaturePath: null });
-        await removeUploadedFiles([filePath]);
-
-        res.json({ ok: true, msg: 'Firma eliminada' });
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ ok: false, msg: 'Error al eliminar la firma' });
-    }
+const updateJornadaConsultation = async (req, res) => {
+    
 };
+
 
 module.exports = {
     DETAIL_INCLUDES,
@@ -585,6 +629,6 @@ module.exports = {
     getConsultationById,
     updateConsultation,
     deleteConsultation,
-    uploadSignature,  
-    deleteSignature, 
+    createJornadaConsultation,
+    updateJornadaConsultation
 };
